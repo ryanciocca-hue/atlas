@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Builds the designer / print vendor package for the service center map, then zips it.
 #
-# Usage: package.sh <geojson-dir> <node_modules-dir> <otf-font-dir> <out-dir>
+# Usage: package.sh <geojson-dir> <node_modules-dir> <otf-font-dir> <out-dir> [design]
+#   design: light (default, build-map.cjs) | dark | blue | panel (build-alt.cjs)
 #   node_modules-dir must hold d3-geo and @fontsource/source-sans-3.
 #   otf-font-dir holds SourceSans3-{Regular,Semibold,Bold}.otf and LICENSE.md.
 # Needs: node, Playwright (Chromium), Ghostscript, Python with Pillow.
 set -euo pipefail
 
-GEO=$1; NM=$2; OTF=$3; OUT=$4
+GEO=$1; NM=$2; OTF=$3; OUT=$4; DESIGN=${5:-light}
 HERE=$(cd "$(dirname "$0")" && pwd)
-NAME=Atlas-Copco-Service-Centers-Map
+case $DESIGN in
+  light) SUFFIX=""; LABEL="Option A, light" ;;
+  dark)  SUFFIX=_Option-B_Dark; LABEL="Option B, dark" ;;
+  blue)  SUFFIX=_Option-C_Brand-blue; LABEL="Option C, brand blue" ;;
+  panel) SUFFIX=_Option-D_Side-panel; LABEL="Option D, side panel" ;;
+  *) echo "unknown design $DESIGN" >&2; exit 1 ;;
+esac
+NAME=Atlas-Copco-Service-Centers-Map$SUFFIX
 PKG=$OUT/$NAME
-BASE=AtlasCopco_ServiceCenters_Map
+BASE=AtlasCopco_ServiceCenters_Map$SUFFIX
 WOFF=$NM/@fontsource/source-sans-3/files
 PW=$(npm root -g)
 
@@ -20,7 +28,11 @@ mkdir -p "$PKG"/{01_Print-ready,02_Editable-vector,03_Images,04_Fonts,05_Logo}
 TMP=$(mktemp -d)
 
 build() { # variant bleed out.svg
-  VARIANT=$1 BLEED=$2 NODE_PATH=$NM node "$HERE/build-map.cjs" "$GEO" "$3" "$WOFF" >/dev/null
+  if [ "$DESIGN" = light ]; then
+    VARIANT=$1 BLEED=$2 NODE_PATH=$NM node "$HERE/build-map.cjs" "$GEO" "$3" "$WOFF" >/dev/null
+  else
+    THEME=$DESIGN VARIANT=$1 BLEED=$2 NODE_PATH=$NM node "$HERE/build-alt.cjs" "$GEO" "$3" "$WOFF" >/dev/null
+  fi
 }
 render() { NODE_PATH=$PW node "$HERE/render.cjs" "$@" >/dev/null; }
 
@@ -79,7 +91,19 @@ $GS -sDEVICE=tiff32nc -r150 -sCompression=lzw -dTextAlphaBits=4 -dGraphicsAlphaB
 cp "$OTF"/SourceSans3-{Regular,Semibold,Bold}.otf "$PKG/04_Fonts/"
 cp "$OTF/LICENSE.md" "$PKG/04_Fonts/OFL-LICENSE.md"
 cp "$HERE/../logo.svg" "$PKG/05_Logo/AtlasCopco_logo.svg"
-cp "$HERE/PACKAGE-README.txt" "$PKG/README.txt"
+if [ "$DESIGN" = dark ] || [ "$DESIGN" = blue ]; then
+  sed -E 's/fill="(url\(#paint[0-9]_linear_8620_16943\)|#006F8F|#B8E0EC)"/fill="#FFFFFF"/g' \
+    "$HERE/../logo.svg" > "$PKG/05_Logo/AtlasCopco_logo_white.svg"
+fi
+python3 -I - "$HERE/PACKAGE-README.txt" "$PKG/README.txt" "$DESIGN" "$LABEL" <<'PY'
+# Fill the README template: keep shared text plus the blocks for this design.
+import re, sys
+src, out, design, label = sys.argv[1:]
+t = open(src).read().replace("{{DESIGN}}", label)
+t = re.sub(r"\[\[(\w+(?:,\w+)*)\]\]\n(.*?)\[\[/\]\]\n",
+           lambda m: m.group(2) if design in m.group(1).split(",") else "", t, flags=re.S)
+open(out, "w").write(t)
+PY
 
 rm -rf "$TMP"
 (cd "$OUT" && zip -qr -X "$NAME.zip" "$NAME")

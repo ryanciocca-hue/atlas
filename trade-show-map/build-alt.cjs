@@ -1,6 +1,7 @@
 // Alternative layouts of the service center map, for review.
 //
 // Usage: THEME=dark|blue|panel node build-alt.cjs <natural-earth-geojson-dir> <out.svg> [font-dir]
+//   BLEED=<inches>, VARIANT=full|map|base work as in build-map.cjs
 //   dark   charcoal background, Atlas Copco blue land, white pins
 //   blue   full Atlas Copco blue gradient background, white land, dark pins
 //   panel  beige side panel with a numbered location list, neutral map, numbered pins
@@ -12,6 +13,8 @@ const d3 = require("d3-geo");
 
 const [geoDir, outFile, fontDir] = process.argv.slice(2);
 const THEME = process.env.THEME || "dark";
+const B = Math.round(parseFloat(process.env.BLEED || "0") * 72); // bleed, pt
+const VARIANT = process.env.VARIANT || "full"; // full | map (no header/panel) | base (geography only)
 const read = (name) => JSON.parse(fs.readFileSync(path.join(geoDir, name + ".geojson"), "utf8"));
 
 const C = {
@@ -92,7 +95,7 @@ projection.fitExtent(
   [[T.map.x0, T.map.y0], [T.map.x1, T.map.y1]],
   { type: "FeatureCollection", features: [...lower48, { type: "Feature", geometry: { type: "Point", coordinates: [-66.5, 47.2] } }] }
 );
-projection.clipExtent([[-20, -20], [W + 20, H + 20]]);
+projection.clipExtent([[-B - 20, -B - 20], [W + B + 20, H + B + 20]]);
 const geoPath = d3.geoPath(projection).digits(1);
 const d = (f) => geoPath(f) || "";
 
@@ -202,7 +205,7 @@ if (T.header === "top") {
 } else {
   // Side panel: logo, stacked title, numbered list.
   const PW = 820;
-  panelBg = `<rect id="Panel" width="${PW}" height="${H}" fill="url(#panelGrad)"/>`;
+  panelBg = `<rect id="Panel" x="${-B}" y="${-B}" width="${PW + B}" height="${H + 2 * B}" fill="url(#panelGrad)"/>`;
   const listTop = 1010;
   const rows = centers.map((c, i) => `
     <g transform="translate(${M},${listTop + i * 84})">
@@ -224,9 +227,10 @@ if (T.header === "top") {
 }
 
 // ---------------------------------------------------------------- assemble
+const full = VARIANT === "full";
 const FADE_H = T.header === "panel" ? 420 : 680; // map fades out above this line
 const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="36in" height="24in" viewBox="0 0 ${W} ${H}">
+<svg xmlns="http://www.w3.org/2000/svg" width="${(W + 2 * B) / 72}in" height="${(H + 2 * B) / 72}in" viewBox="${-B} ${-B} ${W + 2 * B} ${H + 2 * B}">
   <title>Atlas Copco service centers</title>
   <defs>
     <style>
@@ -253,8 +257,8 @@ const svg = `<?xml version="1.0" encoding="UTF-8"?>
       <stop offset="0.55" stop-color="#0f0f0f"/>
       <stop offset="1" stop-color="#fff"/>
     </linearGradient>
-    <mask id="fadeMask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">
-      <rect width="${W}" height="${H}" fill="url(#fadeGrad)"/>
+    <mask id="fadeMask" maskUnits="userSpaceOnUse" x="${-B}" y="${-B}" width="${W + 2 * B}" height="${H + 2 * B}">
+      <rect x="${-B}" y="${-B}" width="${W + 2 * B}" height="${H + 2 * B}" fill="url(#fadeGrad)"/>
     </mask>
     <filter id="pinShadow" x="-60%" y="-30%" width="220%" height="170%">
       <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="${C.gray13}" flood-opacity="0.35"/>
@@ -264,18 +268,18 @@ const svg = `<?xml version="1.0" encoding="UTF-8"?>
     </filter>
   </defs>
 
-  <rect id="Background" width="${W}" height="${H}" fill="url(#bgGrad)"/>
+  <rect id="Background" x="${-B}" y="${-B}" width="${W + 2 * B}" height="${H + 2 * B}" fill="url(#bgGrad)"/>
   <g id="Map" mask="url(#fadeMask)">
     <path d="${neighbors.map(d).join("")}" fill="${T.neighbor}" opacity="${T.neighborOpacity ?? 1}"/>
     <path d="${[...states, ...provinces].map(d).join("")}" fill="url(#landGrad)" stroke="${T.border}" stroke-opacity="${T.borderOpacity}" stroke-width="2" stroke-linejoin="round"/>
     <path d="${d(usa)}${d(can)}" fill="none" stroke="${T.countryBorder}" stroke-width="4" stroke-linejoin="round"/>
     <path d="${bigLakes.map(d).join("")}" fill="${T.lake}"/>
   </g>
-  ${panelBg}
-  <g id="Pins">${centers.map(marker).join("")}
-  </g>
-  ${header}
-  ${T.bar ? `<rect id="Brand-bar" y="${H - 24}" width="${W}" height="24" fill="url(#barGrad)"/>` : ""}
+  ${full ? panelBg : ""}
+  ${VARIANT !== "base" ? `<g id="Pins">${centers.map(marker).join("")}
+  </g>` : ""}
+  ${full ? header : ""}
+  ${full && T.bar ? `<rect id="Brand-bar" x="${-B}" y="${H - 24}" width="${W + 2 * B}" height="${24 + B}" fill="url(#barGrad)"/>` : ""}
 </svg>
 `;
 fs.writeFileSync(outFile, svg);
