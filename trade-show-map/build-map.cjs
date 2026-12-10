@@ -4,6 +4,8 @@
 // 3:2 size (48 x 32, 72 x 48, 96 x 64 in).
 //
 // Usage: node build-map.cjs <natural-earth-geojson-dir> <out.svg> [font-dir]
+//   BLEED=<inches>   add bleed on every side (default 0)
+//   VARIANT=full|map|base   full poster | map + pins, no header | geography only
 // Needs d3-geo. Map data: Natural Earth 1:50m (public domain) —
 // ne_50m_admin_1_states_provinces, ne_50m_admin_0_countries, ne_50m_lakes.
 
@@ -38,6 +40,9 @@ const C = {
 const W = 2592; // 36 in
 const H = 1728; // 24 in
 const BG = C.white;
+const B = Math.round(parseFloat(process.env.BLEED || "0") * 72); // bleed, pt
+const VARIANT = process.env.VARIANT || "full";
+const show = (...v) => v.includes(VARIANT);
 
 // ---------------------------------------------------------------- locations
 // side: where the label sits relative to the pin.
@@ -80,7 +85,7 @@ const fitTarget = {
 };
 const MAP = { x0: 170, y0: 540, x1: 2350, y1: 1590 };
 projection.fitExtent([[MAP.x0, MAP.y0], [MAP.x1, MAP.y1]], fitTarget);
-projection.clipExtent([[-20, -20], [W + 20, H + 20]]);
+projection.clipExtent([[-B - 20, -B - 20], [W + B + 20, H + B + 20]]);
 
 const geoPath = d3.geoPath(projection).digits(1);
 const d = (f) => geoPath(f) || "";
@@ -164,7 +169,7 @@ const titleY = M + 150 + 108; // baseline under the logo
 const legendY = H - M - 6;
 
 const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="36in" height="24in" viewBox="0 0 ${W} ${H}">
+<svg xmlns="http://www.w3.org/2000/svg" width="${(W + 2 * B) / 72}in" height="${(H + 2 * B) / 72}in" viewBox="${-B} ${-B} ${W + 2 * B} ${H + 2 * B}">
   <title>Atlas Copco service centers</title>
   <defs>
     <style>
@@ -203,10 +208,10 @@ const svg = `<?xml version="1.0" encoding="UTF-8"?>
     </filter>
   </defs>
 
-  <rect width="${W}" height="${H}" fill="${BG}"/>
+  <rect id="Background" x="${-B}" y="${-B}" width="${W + 2 * B}" height="${H + 2 * B}" fill="${BG}"/>
 
   <!-- map -->
-  <g id="map">
+  <g id="Map">
     <path d="${neighbors.map(d).join("")}" fill="${C.beige03}"/>
     <path d="${[...states, ...provinces].map(d).join("")}" fill="url(#landGrad)" stroke="${C.white}" stroke-width="2" stroke-linejoin="round"/>
     <path d="${d(usa)}${d(can)}" fill="none" stroke="${C.white}" stroke-width="5" stroke-linejoin="round"/>
@@ -214,26 +219,25 @@ const svg = `<?xml version="1.0" encoding="UTF-8"?>
   </g>
 
   <!-- Canada's north fades into the page behind the title -->
-  <rect x="0" y="0" width="${W}" height="680" fill="url(#fadeTop)"/>
+  <rect id="Map-fade" x="${-B}" y="${-B}" width="${W + 2 * B}" height="${680 + B}" fill="url(#fadeTop)"/>
 
   <!-- pins -->
-  <g id="centers">${centers.map(pinMarkup).join("")}
-  </g>
+  ${show("full", "map") ? `<g id="Pins">${centers.map(pinMarkup).join("")}
+  </g>` : ""}
 
-  <!-- header -->
+  ${show("full") ? `<g id="Header">
   <g transform="translate(${M},${M}) scale(${LOGO_SCALE.toFixed(4)})">${logoInner}</g>
   <text x="${M - 6}" y="${titleY}" class="title">Atlas Copco service centers</text>
   <text x="${M}" y="${titleY + 82}" class="sub">Seven service centers across the United States and Canada</text>
+  </g>
 
-  <!-- legend -->
-  <g transform="translate(${M + 18},${legendY})">
+  <g id="Legend" transform="translate(${M + 18},${legendY})">
     <path d="${pinPath(17, 50)}" fill="url(#pinGrad)" stroke="${C.white}" stroke-width="2.5" stroke-linejoin="round"/>
     <circle cx="0" cy="${-(50 - 17)}" r="7" fill="${C.white}"/>
     <text x="40" y="-22" class="legend">Atlas Copco service center</text>
-  </g>
+  </g>` : ""}
 
-  <!-- brand gradient bar -->
-  <rect x="0" y="${H - 24}" width="${W}" height="24" fill="url(#barGrad)"/>
+  ${show("full") ? `<rect id="Brand-bar" x="${-B}" y="${H - 24}" width="${W + 2 * B}" height="${24 + B}" fill="url(#barGrad)"/>` : ""}
 </svg>
 `;
 

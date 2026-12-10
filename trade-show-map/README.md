@@ -31,3 +31,20 @@ node render.cjs atlas-copco-service-centers-map.svg atlas-copco-service-centers-
 Pins are placed at each city's latitude and longitude, accurate to the city.
 
 This folder is listed in `/.vercelignore`, so it is not deployed with the landing page.
+
+## Designer and vendor package
+
+`package.sh` builds `Atlas-Copco-Service-Centers-Map.zip` (about 12 MB, not committed). It holds:
+- a CMYK print PDF with 0.5 in bleed and outlined text
+- RGB PDFs with and without bleed
+- layered SVGs, plus map-only and base-map variants
+- 150 ppi JPG, PNG, and CMYK TIFF images, and screen-size JPGs
+- Source Sans 3 OTF fonts and the logo
+
+`PACKAGE-README.txt` goes inside the zip as its README.
+
+```bash
+package.sh <geojson-dir> <node_modules-dir> <otf-font-dir> <out-dir>
+```
+
+It also needs Ghostscript and qpdf (`apt-get install ghostscript qpdf`).
